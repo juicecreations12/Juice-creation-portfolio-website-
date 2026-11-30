@@ -638,7 +638,15 @@ export default function App() {
         fieldErrors?: Partial<Record<keyof ContactFormInput, string>>;
       } | null;
 
-      if (response.ok && data?.ok && data.status === 'forward_netlify') {
+      const shouldForwardToNetlify =
+        (response.ok && data?.ok && data.status === 'forward_netlify') ||
+        (response.status !== 400 &&
+          response.status !== 429 &&
+          response.status !== 502 &&
+          response.status !== 503 &&
+          data === null);
+
+      if (shouldForwardToNetlify) {
         const netlifyResponse = await fetch('/__forms.html', {
           method: 'POST',
           headers: {'Content-Type': 'application/x-www-form-urlencoded'},
