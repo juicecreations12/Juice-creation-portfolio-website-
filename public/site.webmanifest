@@ -1,0 +1,21 @@
+{
+  "name": "Juice Creation — Future in motion",
+  "short_name": "Juice Creation",
+  "description": "Technology-driven creative studio building digital experiences, software, and products.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#050608",
+  "theme_color": "#050608",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}

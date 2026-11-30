@@ -1,0 +1,92 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-obsidian: #050608;
+  --color-lab-surface: #0b0e13;
+  --color-lab-border: #1a212b;
+  --color-electric-lime: #b8ff2c;
+
+  /* Custom Tailwind v4 rhythmic breathing animations for the Monolith */
+  --animate-monolith-breathe: monolith-breathe 5.6s cubic-bezier(0.42, 0, 0.22, 1) infinite;
+  --animate-monolith-seam: monolith-seam 5.6s cubic-bezier(0.42, 0, 0.22, 1) infinite;
+  --animate-monolith-floor: monolith-floor 5.6s cubic-bezier(0.42, 0, 0.22, 1) infinite;
+  --animate-monolith-breathe-fast: monolith-breathe 3.4s cubic-bezier(0.42, 0, 0.22, 1) infinite;
+
+  @keyframes monolith-breathe {
+    0%,
+    100% {
+      opacity: 0.22;
+      transform: translate3d(0, 0, 0) scale3d(0.94, 0.96, 1);
+    }
+    45% {
+      opacity: 0.96;
+      transform: translate3d(0, 0, 0) scale3d(1.06, 1.03, 1);
+    }
+    62% {
+      opacity: 0.72;
+      transform: translate3d(0, 0, 0) scale3d(1.02, 1.01, 1);
+    }
+  }
+
+  @keyframes monolith-seam {
+    0%,
+    100% {
+      opacity: 0.34;
+      transform: translate3d(0, 0, 0) scaleY(0.96);
+    }
+    45% {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scaleY(1);
+    }
+    62% {
+      opacity: 0.82;
+      transform: translate3d(0, 0, 0) scaleY(0.99);
+    }
+  }
+
+  @keyframes monolith-floor {
+    0%,
+    100% {
+      opacity: 0.18;
+      transform: translate3d(0, 0, 0) scale3d(0.9, 0.94, 1);
+    }
+    45% {
+      opacity: 0.85;
+      transform: translate3d(0, 0, 0) scale3d(1.08, 1.05, 1);
+    }
+    62% {
+      opacity: 0.62;
+      transform: translate3d(0, 0, 0) scale3d(1.02, 1.01, 1);
+    }
+  }
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-snap-type: y proximity;
+  scroll-padding-top: 4.25rem;
+  background-color: #050608;
+  color: #f1f5f9;
+  font-family: var(--font-sans);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+    scroll-snap-type: none;
+  }
+
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+  }
+
+  .monolith-animated {
+    animation: none !important;
+  }
+}
