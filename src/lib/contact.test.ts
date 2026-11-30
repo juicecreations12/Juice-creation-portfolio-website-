@@ -5,8 +5,10 @@ import {
   buildAttributedWhatsAppUrl,
   buildMailtoUrl,
   buildWhatsAppUrl,
+  encodeNetlifyFormBody,
   evaluateContactField,
   formatEnquirySummaryText,
+  NETLIFY_FORM_NAME,
   normalizeLeadSource,
   OFFICIAL_CONTACT,
   validateContactInput,
@@ -131,4 +133,23 @@ test('formats clean plain-text enquiry summary with attribution source', () => {
   assert.match(text, /Source: Experiment/);
   assert.match(text, /Name: Tunde/);
   assert.match(text, /WhatsApp: Not provided/);
+});
+
+test('encodes URL-encoded payload matching public/__forms.html for Netlify Forms', () => {
+  const encoded = encodeNetlifyFormBody({
+    fullName: 'Ada Lovelace',
+    email: 'ada@example.com',
+    whatsappNumber: '',
+    projectType: 'Digital Experience / Website',
+    budget: '',
+    description: 'Interactive studio build.',
+    attributionSource: 'Modal',
+    website: '',
+  });
+  const params = new URLSearchParams(encoded);
+  assert.equal(params.get('form-name'), NETLIFY_FORM_NAME);
+  assert.equal(params.get('attributionSource'), 'Modal');
+  assert.equal(params.get('fullName'), 'Ada Lovelace');
+  assert.equal(params.get('whatsappNumber'), 'Not provided');
+  assert.equal(params.get('budget'), 'Prefer to discuss');
 });

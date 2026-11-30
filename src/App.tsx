@@ -39,8 +39,10 @@ import {
   buildAttributedWhatsAppUrl,
   buildMailtoUrl,
   buildWhatsAppUrl,
+  encodeNetlifyFormBody,
   evaluateContactField,
   formatEnquirySummaryText,
+  NETLIFY_FORM_NAME,
   OFFICIAL_CONTACT,
   PROJECT_BUDGET_OPTIONS,
   PROJECT_TYPE_OPTIONS,
@@ -636,6 +638,62 @@ export default function App() {
         fieldErrors?: Partial<Record<keyof ContactFormInput, string>>;
       } | null;
 
+      if (response.ok && data?.ok && data.status === 'forward_netlify') {
+        const netlifyResponse = await fetch('/__forms.html', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+          body: encodeNetlifyFormBody(validation.sanitized),
+        });
+
+        const previewUnavailable =
+          netlifyResponse.headers.get('x-juice-netlify-forms-unavailable') ===
+          'true';
+
+        if (netlifyResponse.ok && !previewUnavailable) {
+          trackEvent({
+            event: 'form_submit_success',
+            source: attributionSource,
+            target: validation.sanitized.projectType,
+            route: '/',
+          });
+          setSubmitState('delivered');
+          setSubmitMessage(
+            `Enquiry submitted via Netlify Forms. Juice Creation will be notified at ${OFFICIAL_CONTACT.email} and respond shortly.`,
+          );
+          setFullName('');
+          setEmail('');
+          setWhatsappNumber('');
+          setProjectType('');
+          setBudget('');
+          setDescription('');
+          setHoneypotWebsite('');
+          setTouchedFields({});
+          setHasSubmittedAttempt(false);
+          setAttributionSource('Form');
+          formLoadedAtRef.current = Date.now();
+          return;
+        }
+
+        const netlifyErrorData = (await netlifyResponse.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+
+        setFallbackSummary(summaryText);
+        setFallbackSubject(emailSubject);
+        trackEvent({
+          event: 'form_submit_fallback',
+          source: attributionSource,
+          target: 'not_configured',
+          route: '/',
+        });
+        setSubmitState('not_configured');
+        setSubmitMessage(
+          netlifyErrorData?.error ??
+            `Netlify Forms captures submissions automatically once deployed to Netlify. In this preview environment, click Send via Email below to send your brief directly to ${OFFICIAL_CONTACT.email}.`,
+        );
+        return;
+      }
+
       if (response.ok && data?.ok && data.status === 'delivered') {
         trackEvent({
           event: 'form_submit_success',
@@ -646,7 +704,7 @@ export default function App() {
         setSubmitState('delivered');
         setSubmitMessage(
           data.message ??
-            'Enquiry delivered. Juice Creation has received your project brief.',
+            `Enquiry sent to ${OFFICIAL_CONTACT.email}. Juice Creation will respond shortly.`,
         );
         setFullName('');
         setEmail('');
@@ -679,7 +737,7 @@ export default function App() {
         setSubmitState('not_configured');
         setSubmitMessage(
           data?.error ??
-            'Automated WhatsApp server notifications are awaiting API configuration. Your brief was not sent automatically — please use WhatsApp or Email below to send it directly.',
+            `Netlify Forms captures submissions automatically once deployed to Netlify. In this preview environment, click Send via Email below to send your brief directly to ${OFFICIAL_CONTACT.email}.`,
         );
         return;
       }
@@ -693,7 +751,7 @@ export default function App() {
       setSubmitState('error');
       setSubmitMessage(
         data?.error ??
-          'We could not deliver your enquiry automatically. Please send it directly via WhatsApp or Email below.',
+          `We could not submit your enquiry automatically. Please click Send via Email below to email ${OFFICIAL_CONTACT.email} directly.`,
       );
     } catch {
       trackEvent({
@@ -1517,11 +1575,21 @@ export default function App() {
                 <div className="lg:col-span-7">
                   {conversationOpen ? (
                     <form
+                      name={NETLIFY_FORM_NAME}
+                      method="POST"
+                      data-netlify="true"
+                      netlify-honeypot="website"
                       onSubmit={handleSubmitConversation}
                       noValidate
                       aria-label="Project enquiry form"
                       className="space-y-4 rounded-lg border border-[#1a212b] bg-[#050608] p-5 sm:p-6"
                     >
+                      <input type="hidden" name="form-name" value={NETLIFY_FORM_NAME} />
+                      <input
+                        type="hidden"
+                        name="attributionSource"
+                        value={attributionSource}
+                      />
                       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1a212b] pb-3 text-[11px] font-mono">
                         <span className="text-slate-300 uppercase">
                           Project Brief · Source:{' '}
@@ -2034,6 +2102,22 @@ export default function App() {
                             {fallbackSummary && (
                               <div className="flex flex-wrap items-center gap-2.5 pt-1">
                                 <a
+                                  href={buildMailtoUrl(fallbackSubject, fallbackSummary)}
+                                  onClick={() =>
+                                    trackEvent({
+                                      event: 'email_click',
+                                      source: attributionSource,
+                                      target: 'form_fallback',
+                                      route: '/',
+                                    })
+                                  }
+                                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md bg-[#B8FF2C] px-3.5 py-2 text-xs font-semibold text-[#050608] whitespace-nowrap shrink-0 transition-opacity duration-150 hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B8FF2C]"
+                                >
+                                  <Mail className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <span>Send via Email</span>
+                                </a>
+
+                                <a
                                   href={buildWhatsAppUrl(fallbackSummary)}
                                   target="_blank"
                                   rel="noopener noreferrer"
@@ -2045,29 +2129,13 @@ export default function App() {
                                       route: '/',
                                     })
                                   }
-                                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md bg-[#B8FF2C] px-3.5 py-2 text-xs font-semibold text-[#050608] whitespace-nowrap shrink-0 transition-opacity duration-150 hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B8FF2C]"
+                                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md border border-[#283546] bg-[#0b0e13] px-3.5 py-2 text-xs font-medium text-slate-100 whitespace-nowrap shrink-0 transition-colors duration-150 hover:border-[#B8FF2C]/50 hover:text-[#B8FF2C] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B8FF2C]"
                                 >
                                   <MessageCircle
                                     className="h-3.5 w-3.5"
                                     aria-hidden="true"
                                   />
                                   <span>Send via WhatsApp</span>
-                                </a>
-
-                                <a
-                                  href={buildMailtoUrl(fallbackSubject, fallbackSummary)}
-                                  onClick={() =>
-                                    trackEvent({
-                                      event: 'email_click',
-                                      source: attributionSource,
-                                      target: 'form_fallback',
-                                      route: '/',
-                                    })
-                                  }
-                                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md border border-[#283546] bg-[#0b0e13] px-3.5 py-2 text-xs font-medium text-slate-100 whitespace-nowrap shrink-0 transition-colors duration-150 hover:border-[#B8FF2C]/50 hover:text-[#B8FF2C] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B8FF2C]"
-                                >
-                                  <Mail className="h-3.5 w-3.5" aria-hidden="true" />
-                                  <span>Send via Email</span>
                                 </a>
                               </div>
                             )}
@@ -2091,7 +2159,7 @@ export default function App() {
 
                       <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                         <span className="text-[11px] font-mono text-slate-400">
-                          Server-verified enquiry · WhatsApp &amp; Email ready
+                          Netlify Forms ready · Notifies {OFFICIAL_CONTACT.email}
                         </span>
 
                         <button

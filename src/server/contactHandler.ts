@@ -1,3 +1,4 @@
+import nodemailer from 'nodemailer';
 import {
   formatEnquirySummaryText,
   OFFICIAL_CONTACT,
@@ -11,6 +12,7 @@ export interface ContactSubmissionResult {
     ok: boolean;
     status:
       | 'delivered'
+      | 'forward_netlify'
       | 'validation_error'
       | 'spam_rejected'
       | 'rate_limited'
@@ -23,11 +25,24 @@ export interface ContactSubmissionResult {
   };
 }
 
+export interface SmtpMailParams {
+  host: string;
+  port: number;
+  user: string;
+  pass: string;
+  from: string;
+  to: string;
+  replyTo: string;
+  subject: string;
+  text: string;
+}
+
 export interface HandleContactDependencies {
   rawBody: unknown;
   clientIp?: string;
   env?: Record<string, string | undefined>;
   fetchImpl?: typeof fetch;
+  sendSmtpImpl?: (params: SmtpMailParams) => Promise<void>;
   now?: number;
 }
 
@@ -64,9 +79,24 @@ function isRateLimited(ip: string, now: number): boolean {
   return false;
 }
 
-function normalizeRecipientNumber(raw: string | undefined): string {
-  const cleaned = (raw ?? OFFICIAL_CONTACT.whatsappNumberIntl).replace(/\D/g, '');
-  return cleaned || OFFICIAL_CONTACT.whatsappNumberIntl;
+async function defaultSendSmtp(params: SmtpMailParams): Promise<void> {
+  const transporter = nodemailer.createTransport({
+    host: params.host,
+    port: params.port,
+    secure: params.port === 465,
+    auth: {
+      user: params.user,
+      pass: params.pass,
+    },
+  });
+
+  await transporter.sendMail({
+    from: params.from,
+    to: params.to,
+    replyTo: params.replyTo,
+    subject: params.subject,
+    text: params.text,
+  });
 }
 
 export async function handleContactSubmission({
@@ -74,6 +104,7 @@ export async function handleContactSubmission({
   clientIp = 'unknown',
   env = process.env,
   fetchImpl = fetch,
+  sendSmtpImpl = defaultSendSmtp,
   now = Date.now(),
 }: HandleContactDependencies): Promise<ContactSubmissionResult> {
   if (!rawBody || typeof rawBody !== 'object' || Array.isArray(rawBody)) {
@@ -141,124 +172,114 @@ export async function handleContactSubmission({
     };
   }
 
-  const accessToken = env.WHATSAPP_ACCESS_TOKEN?.trim() ?? '';
-  const phoneNumberId = env.WHATSAPP_PHONE_NUMBER_ID?.trim() ?? '';
-  const recipientRaw = env.WHATSAPP_RECIPIENT_NUMBER?.trim() ?? '';
-
-  const missingEnvVars: string[] = [];
-  if (!accessToken) {
-    missingEnvVars.push('WHATSAPP_ACCESS_TOKEN');
-  }
-  if (!phoneNumberId) {
-    missingEnvVars.push('WHATSAPP_PHONE_NUMBER_ID');
-  }
-  if (!recipientRaw) {
-    missingEnvVars.push('WHATSAPP_RECIPIENT_NUMBER');
-  }
-
-  if (missingEnvVars.length > 0) {
-    return {
-      statusCode: 503,
-      body: {
-        ok: false,
-        status: 'not_configured',
-        error:
-          'Automated WhatsApp server notifications are awaiting WhatsApp Business Platform API credentials.',
-        missingEnvVars,
-      },
-    };
-  }
-
-  const recipient = normalizeRecipientNumber(recipientRaw);
-  const templateName =
-    env.WHATSAPP_TEMPLATE_NAME?.trim() || 'juice_creation_enquiry';
-  const templateLang = env.WHATSAPP_TEMPLATE_LANG?.trim() || 'en_US';
-  const useTextMode = env.WHATSAPP_USE_TEXT_MODE === 'true';
-
   const sanitized = validation.sanitized;
+  const recipientEmail =
+    env.CONTACT_RECIPIENT_EMAIL?.trim() || OFFICIAL_CONTACT.email;
+  const subject = `New Project Enquiry — ${sanitized.projectType} (${sanitized.fullName})`;
+  const summaryText = formatEnquirySummaryText(sanitized);
 
-  const cloudPayload = useTextMode
-    ? {
-        messaging_product: 'whatsapp',
-        recipient_type: 'individual',
-        to: recipient,
-        type: 'text',
-        text: {
-          preview_url: false,
-          body: formatEnquirySummaryText(sanitized),
+  const resendApiKey = env.RESEND_API_KEY?.trim() ?? '';
+  const smtpUser = env.SMTP_USER?.trim() ?? '';
+  const smtpPass = env.SMTP_PASS?.trim() ?? '';
+
+  if (resendApiKey) {
+    const fromAddress =
+      env.CONTACT_FROM_EMAIL?.trim() ||
+      'Juice Creation Studio <onboarding@resend.dev>';
+
+    try {
+      const response = await fetchImpl('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${resendApiKey}`,
+          'Content-Type': 'application/json',
         },
+        body: JSON.stringify({
+          from: fromAddress,
+          to: [recipientEmail],
+          reply_to: sanitized.email,
+          subject,
+          text: summaryText,
+        }),
+      });
+
+      if (!response.ok) {
+        return {
+          statusCode: 502,
+          body: {
+            ok: false,
+            status: 'upstream_error',
+            error: `Automated email delivery failed. Please click Send via Email below to send your brief directly to ${recipientEmail}.`,
+          },
+        };
       }
-    : {
-        messaging_product: 'whatsapp',
-        to: recipient,
-        type: 'template',
-        template: {
-          name: templateName,
-          language: {code: templateLang},
-          components: [
-            {
-              type: 'body',
-              parameters: [
-                {type: 'text', text: sanitized.fullName},
-                {type: 'text', text: sanitized.email},
-                {
-                  type: 'text',
-                  text: sanitized.whatsappNumber || 'Not provided',
-                },
-                {
-                  type: 'text',
-                  text: `${sanitized.projectType} [Source: ${sanitized.attributionSource}]`,
-                },
-                {type: 'text', text: sanitized.budget || 'Prefer to discuss'},
-                {type: 'text', text: sanitized.description},
-              ],
-            },
-          ],
+
+      return {
+        statusCode: 200,
+        body: {
+          ok: true,
+          status: 'delivered',
+          message: `Enquiry sent to ${recipientEmail}. Juice Creation will respond shortly.`,
         },
       };
-
-  const graphUrl = `https://graph.facebook.com/v21.0/${encodeURIComponent(phoneNumberId)}/messages`;
-
-  try {
-    const response = await fetchImpl(graphUrl, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(cloudPayload),
-    });
-
-    if (!response.ok) {
+    } catch {
       return {
         statusCode: 502,
         body: {
           ok: false,
           status: 'upstream_error',
-          error:
-            'Could not deliver the WhatsApp notification via Cloud API. Please send directly via WhatsApp or email.',
+          error: `Unable to reach the email delivery service right now. Please click Send via Email below to send your brief directly to ${recipientEmail}.`,
         },
       };
     }
-
-    return {
-      statusCode: 200,
-      body: {
-        ok: true,
-        status: 'delivered',
-        message:
-          'Enquiry delivered. Juice Creation has received your project brief.',
-      },
-    };
-  } catch {
-    return {
-      statusCode: 502,
-      body: {
-        ok: false,
-        status: 'upstream_error',
-        error:
-          'Unable to reach the WhatsApp notification service right now. Please send directly via WhatsApp or email.',
-      },
-    };
   }
+
+  if (smtpUser && smtpPass) {
+    const smtpHost = env.SMTP_HOST?.trim() || 'smtp.gmail.com';
+    const parsedPort = Number(env.SMTP_PORT?.trim() || '465');
+    const smtpPort = Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : 465;
+    const fromAddress =
+      env.CONTACT_FROM_EMAIL?.trim() || `"Juice Creation Studio" <${smtpUser}>`;
+
+    try {
+      await sendSmtpImpl({
+        host: smtpHost,
+        port: smtpPort,
+        user: smtpUser,
+        pass: smtpPass,
+        from: fromAddress,
+        to: recipientEmail,
+        replyTo: sanitized.email,
+        subject,
+        text: summaryText,
+      });
+
+      return {
+        statusCode: 200,
+        body: {
+          ok: true,
+          status: 'delivered',
+          message: `Enquiry sent to ${recipientEmail}. Juice Creation will respond shortly.`,
+        },
+      };
+    } catch {
+      return {
+        statusCode: 502,
+        body: {
+          ok: false,
+          status: 'upstream_error',
+          error: `Automated email delivery failed. Please click Send via Email below to send your brief directly to ${recipientEmail}.`,
+        },
+      };
+    }
+  }
+
+  return {
+    statusCode: 202,
+    body: {
+      ok: true,
+      status: 'forward_netlify',
+      message: 'Verified for Netlify Forms submission.',
+    },
+  };
 }

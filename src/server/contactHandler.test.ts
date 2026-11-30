@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   handleContactSubmission,
   resetRateLimiterForTests,
+  type SmtpMailParams,
 } from './contactHandler';
 
 const VALID_BODY = {
@@ -12,11 +13,12 @@ const VALID_BODY = {
   projectType: 'Digital Experience / Website',
   budget: '$1,500 – $5,000',
   description: 'Looking to build an interactive studio website.',
+  attributionSource: 'Form',
   website: '',
   formLoadedAt: 1000,
 };
 
-test('returns 503 not_configured without faking success when credentials are missing', async () => {
+test('returns 202 forward_netlify after server validation and anti-spam checks when Netlify Forms handles delivery', async () => {
   resetRateLimiterForTests();
   const result = await handleContactSubmission({
     rawBody: VALID_BODY,
@@ -24,14 +26,9 @@ test('returns 503 not_configured without faking success when credentials are mis
     env: {},
     now: 5000,
   });
-  assert.equal(result.statusCode, 503);
-  assert.equal(result.body.ok, false);
-  assert.equal(result.body.status, 'not_configured');
-  assert.deepEqual(result.body.missingEnvVars, [
-    'WHATSAPP_ACCESS_TOKEN',
-    'WHATSAPP_PHONE_NUMBER_ID',
-    'WHATSAPP_RECIPIENT_NUMBER',
-  ]);
+  assert.equal(result.statusCode, 202);
+  assert.equal(result.body.ok, true);
+  assert.equal(result.body.status, 'forward_netlify');
 });
 
 test('rejects honeypot spam and instant bot submissions', async () => {
@@ -64,7 +61,7 @@ test('enforces per-IP rate limiting', async () => {
       env: {},
       now: 5000 + i,
     });
-    assert.equal(res.statusCode, 503);
+    assert.equal(res.statusCode, 202);
   }
   const limited = await handleContactSubmission({
     rawBody: VALID_BODY,
@@ -76,7 +73,7 @@ test('enforces per-IP rate limiting', async () => {
   assert.equal(limited.body.status, 'rate_limited');
 });
 
-test('sends template message to WhatsApp Cloud API when credentials are configured', async () => {
+test('routes submission via Resend HTTP API to juicecreation60@gmail.com when RESEND_API_KEY is set', async () => {
   resetRateLimiterForTests();
   let capturedUrl = '';
   let capturedAuth = '';
@@ -87,7 +84,7 @@ test('sends template message to WhatsApp Cloud API when credentials are configur
     const headers = init?.headers as Record<string, string>;
     capturedAuth = headers.Authorization;
     capturedPayloads.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
-    return new Response(JSON.stringify({messages: [{id: 'wamid.test'}]}), {
+    return new Response(JSON.stringify({id: 'email_test_123'}), {
       status: 200,
       headers: {'Content-Type': 'application/json'},
     });
@@ -97,11 +94,7 @@ test('sends template message to WhatsApp Cloud API when credentials are configur
     rawBody: VALID_BODY,
     clientIp: '1.2.3.8',
     env: {
-      WHATSAPP_ACCESS_TOKEN: 'test-token',
-      WHATSAPP_PHONE_NUMBER_ID: '1234567890',
-      WHATSAPP_RECIPIENT_NUMBER: '2349126673337',
-      WHATSAPP_TEMPLATE_NAME: 'juice_creation_enquiry',
-      WHATSAPP_TEMPLATE_LANG: 'en_US',
+      RESEND_API_KEY: 're_test_key',
     },
     fetchImpl: mockFetch,
     now: 5000,
@@ -110,34 +103,76 @@ test('sends template message to WhatsApp Cloud API when credentials are configur
   assert.equal(result.statusCode, 200);
   assert.equal(result.body.ok, true);
   assert.equal(result.body.status, 'delivered');
-  assert.equal(
-    capturedUrl,
-    'https://graph.facebook.com/v21.0/1234567890/messages',
-  );
-  assert.equal(capturedAuth, 'Bearer test-token');
-  assert.equal(capturedPayloads[0]?.type, 'template');
-  assert.equal(capturedPayloads[0]?.to, '2349126673337');
+  assert.equal(capturedUrl, 'https://api.resend.com/emails');
+  assert.equal(capturedAuth, 'Bearer re_test_key');
+  assert.deepEqual(capturedPayloads[0]?.to, ['juicecreation60@gmail.com']);
+  assert.equal(capturedPayloads[0]?.reply_to, 'ada@example.com');
+  assert.match(String(capturedPayloads[0]?.text), /Source: Form/);
 });
 
-test('returns 502 upstream_error without leaking tokens when Cloud API fails', async () => {
+test('routes submission via SMTP to juicecreation60@gmail.com when SMTP credentials are set', async () => {
   resetRateLimiterForTests();
-  const mockFetch: typeof fetch = async () =>
-    new Response('{"error":{"message":"Invalid OAuth token"}}', {status: 401});
+  const captured: SmtpMailParams[] = [];
 
   const result = await handleContactSubmission({
     rawBody: VALID_BODY,
+    clientIp: '1.2.3.10',
+    env: {
+      SMTP_USER: 'juicecreation60@gmail.com',
+      SMTP_PASS: 'app-password-secret',
+    },
+    sendSmtpImpl: async (params) => {
+      captured.push(params);
+    },
+    now: 5000,
+  });
+
+  assert.equal(result.statusCode, 200);
+  assert.equal(result.body.ok, true);
+  assert.equal(result.body.status, 'delivered');
+  assert.equal(captured.length, 1);
+  assert.equal(captured[0]?.host, 'smtp.gmail.com');
+  assert.equal(captured[0]?.port, 465);
+  assert.equal(captured[0]?.to, 'juicecreation60@gmail.com');
+  assert.equal(captured[0]?.replyTo, 'ada@example.com');
+  assert.match(captured[0]?.text ?? '', /Ada Lovelace/);
+});
+
+test('returns 502 upstream_error without leaking API keys or passwords on provider failure', async () => {
+  resetRateLimiterForTests();
+  const mockFetch: typeof fetch = async () =>
+    new Response('{"message":"Invalid API key"}', {status: 401});
+
+  const resendFail = await handleContactSubmission({
+    rawBody: VALID_BODY,
     clientIp: '1.2.3.9',
     env: {
-      WHATSAPP_ACCESS_TOKEN: 'secret-token-value',
-      WHATSAPP_PHONE_NUMBER_ID: '1234567890',
-      WHATSAPP_RECIPIENT_NUMBER: '2349126673337',
+      RESEND_API_KEY: 're_secret_token_value',
     },
     fetchImpl: mockFetch,
     now: 5000,
   });
 
-  assert.equal(result.statusCode, 502);
-  assert.equal(result.body.ok, false);
-  assert.equal(result.body.status, 'upstream_error');
-  assert.doesNotMatch(JSON.stringify(result.body), /secret-token-value/);
+  assert.equal(resendFail.statusCode, 502);
+  assert.equal(resendFail.body.ok, false);
+  assert.equal(resendFail.body.status, 'upstream_error');
+  assert.doesNotMatch(JSON.stringify(resendFail.body), /re_secret_token_value/);
+
+  const smtpFail = await handleContactSubmission({
+    rawBody: VALID_BODY,
+    clientIp: '1.2.3.11',
+    env: {
+      SMTP_USER: 'juicecreation60@gmail.com',
+      SMTP_PASS: 'super-secret-smtp-pass',
+    },
+    sendSmtpImpl: async () => {
+      throw new Error('Auth failed for super-secret-smtp-pass');
+    },
+    now: 5000,
+  });
+
+  assert.equal(smtpFail.statusCode, 502);
+  assert.equal(smtpFail.body.ok, false);
+  assert.equal(smtpFail.body.status, 'upstream_error');
+  assert.doesNotMatch(JSON.stringify(smtpFail.body), /super-secret-smtp-pass/);
 });

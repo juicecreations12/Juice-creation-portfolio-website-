@@ -147,6 +147,24 @@ export function buildAttributedMailtoUrl(
   return buildMailtoUrl(subject, attributedBody);
 }
 
+export const NETLIFY_FORM_NAME = 'project-enquiry';
+
+export function encodeNetlifyFormBody(
+  data: ContactValidationResult['sanitized'],
+): string {
+  const params = new URLSearchParams();
+  params.set('form-name', NETLIFY_FORM_NAME);
+  params.set('website', data.website);
+  params.set('attributionSource', data.attributionSource);
+  params.set('fullName', data.fullName);
+  params.set('email', data.email);
+  params.set('whatsappNumber', data.whatsappNumber || 'Not provided');
+  params.set('projectType', data.projectType);
+  params.set('budget', data.budget || 'Prefer to discuss');
+  params.set('description', data.description);
+  return params.toString();
+}
+
 export function formatEnquirySummaryText(
   data: ContactValidationResult['sanitized'],
 ): string {

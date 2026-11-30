@@ -59,6 +59,17 @@ async function startServer() {
   app.post('/api/analytics', analyticsRoute);
   app.post('/.netlify/functions/analytics', analyticsRoute);
 
+  app.post('/__forms.html', (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('x-juice-netlify-forms-unavailable', 'true');
+    res.status(503).json({
+      ok: false,
+      status: 'not_configured',
+      error:
+        'Netlify Forms activates automatically once this site is deployed to Netlify. In this preview environment, please click Send via Email below to send your brief directly to juicecreation60@gmail.com.',
+    });
+  });
+
   if (!isProd) {
     const vite = await createViteServer({
       server: {middlewareMode: true},
