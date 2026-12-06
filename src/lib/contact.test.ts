@@ -27,6 +27,7 @@ test('builds official WhatsApp and mailto links with encoded prefilled text', ()
   assert.equal(OFFICIAL_CONTACT.instagramUrl, 'https://www.instagram.com/juicecreationhq/');
   assert.equal(OFFICIAL_CONTACT.xUrl, 'https://x.com/Juicecreationhq');
   assert.equal(OFFICIAL_CONTACT.xHandle, '@Juicecreationhq');
+  assert.equal(OFFICIAL_CONTACT.burntLiveUrl, 'https://burnt-concept-website.netlify.app/');
 });
 
 test('builds privacy-safe attributed WhatsApp and mailto links without PII', () => {

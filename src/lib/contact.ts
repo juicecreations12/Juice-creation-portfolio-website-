@@ -9,6 +9,7 @@ export const OFFICIAL_CONTACT = {
   xHandle: '@Juicecreationhq',
   xUrl: 'https://x.com/Juicecreationhq',
   laundryCoLiveUrl: 'https://juice-creations-client-website.vercel.app/',
+  burntLiveUrl: 'https://burnt-concept-website.netlify.app/',
 } as const;
 
 export const LEAD_SOURCES = [

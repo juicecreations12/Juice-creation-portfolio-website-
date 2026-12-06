@@ -1068,13 +1068,15 @@ export default function App() {
                 const isClient = project.classification === 'Real Client Project';
                 const isHeroWide = project.layoutVariant === 'hero-wide';
                 const isChamber = project.layoutVariant === 'chamber';
-                const isClientFeature = project.layoutVariant === 'client-feature';
+                const isFeatureRow =
+                  project.layoutVariant === 'client-feature' ||
+                  project.layoutVariant === 'concept-feature';
 
                 const spanClass = isHeroWide
                   ? 'md:col-span-2 lg:col-span-7'
                   : isChamber
                     ? 'md:col-span-2 lg:col-span-5'
-                    : isClientFeature
+                    : isFeatureRow
                       ? 'md:col-span-2 lg:col-span-12'
                       : 'lg:col-span-4';
 
@@ -1095,7 +1097,7 @@ export default function App() {
                       />
                     )}
 
-                    {isHeroWide || isClientFeature ? (
+                    {isHeroWide || isFeatureRow ? (
                       <div className="grid h-full w-full grid-cols-1 sm:grid-cols-12">
                         <button
                           type="button"

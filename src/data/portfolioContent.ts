@@ -11,7 +11,7 @@ export interface SelectedProject {
   summary: string;
   architectureNote: string;
   year: string;
-  layoutVariant: 'hero-wide' | 'chamber' | 'compact' | 'client-feature';
+  layoutVariant: 'hero-wide' | 'chamber' | 'compact' | 'client-feature' | 'concept-feature';
   liveUrl?: string;
 }
 
@@ -58,6 +58,19 @@ export const SELECTED_PROJECTS: readonly SelectedProject[] = [
     year: '2026',
     layoutVariant: 'client-feature',
     liveUrl: OFFICIAL_CONTACT.laundryCoLiveUrl,
+  },
+  {
+    id: 'burnt',
+    index: '02',
+    title: 'BURNT.',
+    category: 'Brand Experience Concept',
+    classification: 'Concept Project',
+    summary:
+      'An experimental fast-food burger brand experience featuring bold typography, an interactive burger builder, and a cinematic intro.',
+    architectureNote: 'Concept build · Interactive builder & motion',
+    year: '2026',
+    layoutVariant: 'concept-feature',
+    liveUrl: OFFICIAL_CONTACT.burntLiveUrl,
   },
 ];
 

@@ -266,6 +266,24 @@ export function ProjectVisual({projectId, className = ''}: ProjectVisualProps) {
         </div>
       );
 
+    case 'burnt':
+      return (
+        <div
+          className={`relative flex h-[280px] w-full items-center justify-center overflow-hidden bg-[#111111] sm:h-[320px] ${className}`}
+        >
+          <img
+            src="/assets/aistudio/Screenshot_20261206-233838_1_82e139f7.png"
+            alt="BURNT. concept website preview — Not made to behave"
+            width={720}
+            height={958}
+            loading="lazy"
+            decoding="async"
+            data-parallax-visual
+            className="h-full w-full object-contain object-center transition-transform duration-500 ease-out group-hover:scale-[1.03] will-change-transform"
+          />
+        </div>
+      );
+
     default:
       return null;
   }
