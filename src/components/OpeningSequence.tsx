@@ -6,7 +6,7 @@ import {
   getIntroPhaseSpec,
   type IntroPhase,
 } from '../lib/introSequence';
-import {Monolith} from './Monolith';
+import {InterlockingMark} from './InterlockingMark';
 
 interface OpeningSequenceProps {
   isOpen: boolean;
@@ -18,7 +18,7 @@ export function OpeningSequence({isOpen, onComplete}: OpeningSequenceProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const atmosphereRef = useRef<HTMLDivElement | null>(null);
   const verticalAxisRef = useRef<HTMLDivElement | null>(null);
-  const monolithStageRef = useRef<HTMLDivElement | null>(null);
+  const markStageRef = useRef<HTMLDivElement | null>(null);
   const indicatorsRef = useRef<HTMLDivElement | null>(null);
   const datumLinesRef = useRef<HTMLDivElement | null>(null);
   const progressWrapRef = useRef<HTMLDivElement | null>(null);
@@ -86,27 +86,41 @@ export function OpeningSequence({isOpen, onComplete}: OpeningSequenceProps) {
     }
 
     const ctx = gsap.context(() => {
-      const monolithAtmosphere = root.querySelectorAll(
-        '[data-monolith-layer="atmosphere"]',
-      );
-      const monolithLighting = root.querySelectorAll(
-        '[data-monolith-layer="lighting"]',
-      );
-      const monolithCore = root.querySelectorAll(
-        '[data-monolith-layer="core"]',
-      );
-      const monolithFloor = root.querySelectorAll(
-        '[data-monolith-layer="floor"]',
-      );
+      const auraLayer = root.querySelector('[data-logo-layer="aura"]');
+      const lockRing = root.querySelector('[data-logo-layer="lock-ring"]');
+      const topArm = root.querySelector('[data-logo-arm="top"]');
+      const rightArm = root.querySelector('[data-logo-arm="right"]');
+      const bottomArm = root.querySelector('[data-logo-arm="bottom"]');
 
       gsap.set(root, {opacity: 1, y: 0});
       gsap.set(atmosphereRef.current, {opacity: 0, scale: 0.92});
       gsap.set(verticalAxisRef.current, {opacity: 0, scaleY: 0});
-      gsap.set(monolithStageRef.current, {opacity: 0, y: 34, scale: 0.93});
-      gsap.set(monolithAtmosphere, {opacity: 0});
-      gsap.set(monolithLighting, {opacity: 0});
-      gsap.set(monolithCore, {opacity: 0, scaleY: 0.35, transformOrigin: '50% 50%'});
-      gsap.set(monolithFloor, {opacity: 0, scaleX: 0.72});
+      gsap.set(markStageRef.current, {opacity: 1, y: 0, scale: 0.96});
+      gsap.set(auraLayer, {opacity: 0, scale: 0.72});
+      gsap.set(lockRing, {opacity: 0, scale: 0.76});
+
+      gsap.set(topArm, {
+        opacity: 0,
+        x: -140,
+        y: -110,
+        rotation: -10,
+        transformOrigin: '632px 632px',
+      });
+      gsap.set(rightArm, {
+        opacity: 0,
+        x: 165,
+        y: -24,
+        rotation: 10,
+        transformOrigin: '632px 632px',
+      });
+      gsap.set(bottomArm, {
+        opacity: 0,
+        x: -44,
+        y: 160,
+        rotation: 8,
+        transformOrigin: '632px 632px',
+      });
+
       gsap.set(indicatorsRef.current, {opacity: 0, y: -6});
       gsap.set(datumLinesRef.current, {opacity: 0, scaleX: 0});
       gsap.set(progressWrapRef.current, {opacity: 0});
@@ -119,110 +133,136 @@ export function OpeningSequence({isOpen, onComplete}: OpeningSequenceProps) {
       });
       timelineRef.current = tl;
 
-      // PHASE 01 — THE VOID: Near-total darkness with subtle atmospheric depth
+      // PHASE 01 — THE VOID: Deep dark field and subtle calibration axis
       tl.call(() => setPhase('void'), undefined, 0)
         .to(
           atmosphereRef.current,
-          {opacity: 0.72, scale: 1, duration: 1.05, ease: 'sine.out'},
+          {opacity: 0.65, scale: 1, duration: 0.95, ease: 'sine.out'},
           0.08,
         )
         .to(
           verticalAxisRef.current,
-          {opacity: 0.45, scaleY: 1, duration: 0.95, ease: 'power2.out'},
-          0.22,
+          {opacity: 0.4, scaleY: 1, duration: 0.9, ease: 'power2.out'},
+          0.18,
         )
 
-        // PHASE 02 — EMERGENCE: Sculptural obsidian Monolith & directional key-light appear
-        .call(() => setPhase('emergence'), undefined, 0.88)
+        // PHASE 02 — EMERGENCE: Three interlocking arms enter from geometric axes
+        .call(() => setPhase('emergence'), undefined, 0.8)
         .to(
-          monolithStageRef.current,
-          {opacity: 1, y: 0, scale: 1, duration: 1.55, ease: 'power3.out'},
-          0.92,
+          [topArm, rightArm, bottomArm],
+          {opacity: 1, duration: 0.65, stagger: 0.08, ease: 'power2.out'},
+          0.84,
         )
         .to(
-          monolithLighting,
-          {opacity: 1, duration: 1.35, ease: 'sine.inOut'},
+          topArm,
+          {x: -18, y: -14, rotation: -1.5, duration: 1.05, ease: 'power2.out'},
+          0.95,
+        )
+        .to(
+          rightArm,
+          {x: 20, y: -4, rotation: 1.5, duration: 1.05, ease: 'power2.out'},
+          1.0,
+        )
+        .to(
+          bottomArm,
+          {x: -6, y: 20, rotation: 1.2, duration: 1.05, ease: 'power2.out'},
+          1.05,
+        )
+        .to(
+          auraLayer,
+          {opacity: 0.45, scale: 0.9, duration: 1.1, ease: 'sine.out'},
           1.15,
         )
-        .to(
-          monolithFloor,
-          {opacity: 0.45, scaleX: 0.9, duration: 1.15, ease: 'power2.out'},
-          1.35,
-        )
 
-        // PHASE 03 — SYSTEM AWAKENING: Core lime aperture + restrained perimeter indicators
-        .call(() => setPhase('awakening'), undefined, 2.35)
+        // PHASE 03 — SYSTEM AWAKENING: Arms lock cleanly into center & ignite lime aura
+        .call(() => setPhase('awakening'), undefined, 2.15)
         .to(
-          monolithCore,
-          {opacity: 1, scaleY: 1, duration: 1.1, ease: 'power2.out'},
-          2.4,
+          [topArm, rightArm, bottomArm],
+          {
+            x: 0,
+            y: 0,
+            rotation: 0,
+            duration: 0.58,
+            ease: 'power3.inOut',
+          },
+          2.2,
         )
         .to(
-          monolithAtmosphere,
-          {opacity: 1, duration: 1.1, ease: 'sine.out'},
-          2.45,
+          markStageRef.current,
+          {scale: 1, duration: 0.6, ease: 'power2.out'},
+          2.25,
         )
         .to(
-          monolithFloor,
-          {opacity: 1, scaleX: 1, duration: 0.95, ease: 'power2.out'},
-          2.45,
+          lockRing,
+          {opacity: 0.85, scale: 1.04, duration: 0.45, ease: 'power2.out'},
+          2.65,
+        )
+        .to(
+          lockRing,
+          {opacity: 0, scale: 1.24, duration: 0.75, ease: 'power2.out'},
+          3.1,
+        )
+        .to(
+          auraLayer,
+          {opacity: 1, scale: 1, duration: 0.85, ease: 'sine.out'},
+          2.55,
         )
         .to(
           datumLinesRef.current,
-          {opacity: 1, scaleX: 1, duration: 0.95, ease: 'power2.out'},
+          {opacity: 1, scaleX: 1, duration: 0.9, ease: 'power2.out'},
           2.45,
         )
         .to(
           indicatorsRef.current,
-          {opacity: 1, y: 0, duration: 0.75, ease: 'power2.out'},
-          2.55,
+          {opacity: 1, y: 0, duration: 0.7, ease: 'power2.out'},
+          2.45,
         )
         .to(
           progressWrapRef.current,
-          {opacity: 1, duration: 0.75, ease: 'power2.out'},
-          2.55,
+          {opacity: 1, duration: 0.7, ease: 'power2.out'},
+          2.45,
         )
 
         // PHASE 04 — BRAND REVELATION: JUICE CREATION & FUTURE IN MOTION.
-        .call(() => setPhase('revelation'), undefined, 3.5)
+        .call(() => setPhase('revelation'), undefined, 3.35)
         .to(
-          monolithStageRef.current,
-          {y: -14, scale: 0.95, duration: 1.05, ease: 'power2.inOut'},
-          3.5,
+          markStageRef.current,
+          {y: -14, scale: 0.94, duration: 0.95, ease: 'power2.inOut'},
+          3.35,
         )
         .to(
           verticalAxisRef.current,
-          {opacity: 0.2, duration: 0.8, ease: 'sine.out'},
-          3.55,
+          {opacity: 0.18, duration: 0.75, ease: 'sine.out'},
+          3.4,
         )
         .to(
           brandRef.current,
-          {opacity: 1, y: 0, duration: 0.9, ease: 'power3.out'},
-          3.72,
+          {opacity: 1, y: 0, duration: 0.85, ease: 'power3.out'},
+          3.55,
         )
         .to(
           taglineRef.current,
-          {opacity: 1, y: 0, duration: 0.8, ease: 'power3.out'},
-          4.05,
+          {opacity: 1, y: 0, duration: 0.75, ease: 'power3.out'},
+          3.85,
         )
         .to(
           taglineRulesRef.current,
-          {scaleX: 1, opacity: 1, duration: 0.75, ease: 'power2.out'},
-          4.15,
+          {scaleX: 1, opacity: 1, duration: 0.7, ease: 'power2.out'},
+          3.95,
         )
 
         // PHASE 05 — TRANSITION: Smooth dissolve directly into the live homepage
-        .call(() => setPhase('transition'), undefined, 5.55)
+        .call(() => setPhase('transition'), undefined, 5.2)
         .to(
           root,
           {
             opacity: 0,
             y: -10,
-            duration: 0.85,
+            duration: 0.8,
             ease: 'power2.inOut',
             onComplete: finishIntro,
           },
-          5.62,
+          5.28,
         );
     }, rootRef);
 
@@ -297,7 +337,7 @@ export function OpeningSequence({isOpen, onComplete}: OpeningSequenceProps) {
         </button>
       </div>
 
-      {/* Center Stage: Emerging Monolith + Horizon Datum Rules */}
+      {/* Center Stage: 3-Piece Interlocking Logo Assembly + Horizon Datum Rules */}
       <div className="relative z-10 flex min-h-0 flex-1 flex-col items-center justify-center py-2">
         {/* PHASE 03: Restrained horizontal calibration datum lines */}
         <div
@@ -310,20 +350,14 @@ export function OpeningSequence({isOpen, onComplete}: OpeningSequenceProps) {
         </div>
 
         <div
-          ref={monolithStageRef}
+          ref={markStageRef}
           className="relative flex flex-col items-center will-change-[transform,opacity]"
         >
-          <Monolith
-            powerState="active"
-            isPaused={false}
-            interactive={false}
-            showTelemetry={false}
-            className="scale-[0.76] sm:scale-90 lg:scale-95 py-0"
-          />
+          <InterlockingMark className="h-[188px] w-[188px] sm:h-[232px] sm:w-[232px] lg:h-[260px] lg:w-[260px]" />
         </div>
 
         {/* PHASE 04: Brand & Tagline Revelation Lockup */}
-        <div className="relative z-20 mt-1 flex flex-col items-center text-center sm:mt-3">
+        <div className="relative z-20 mt-4 flex flex-col items-center text-center sm:mt-6">
           <div className="overflow-hidden">
             <div
               ref={brandRef}
@@ -365,8 +399,8 @@ export function OpeningSequence({isOpen, onComplete}: OpeningSequenceProps) {
           />
         </div>
 
-        <div className="flex items-center justify-between gap-4 text-[11px] font-mono text-slate-500">
-          <span className="whitespace-nowrap">The Monolith Experience</span>
+        <div className="flex items-center justify-between gap-4 text-[11px] font-mono text-slate-400">
+          <span className="whitespace-nowrap">Juice Creation Studio</span>
           <span className="whitespace-nowrap">
             <span className="sm:hidden">Esc / Skip</span>
             <span className="hidden sm:inline">
